@@ -17,11 +17,14 @@ Example scripts to read, process and plot the SUMup dataset (2026 release)
 
 ## Setup
 
-1. Install the packages: `pip install -r requirements.txt`
+1. Download (or clone) this repository and install the packages: `pip install -r requirements.txt`
    (or `conda install pandas xarray netcdf4 matplotlib geopandas tabulate jinja2`).
-2. Download the release and put its files in a folder `../2026/` next to this one
-   (`../2026/SUMup_2026_density_greenland.nc`, ..., and the unzipped `../2026/SUMup_2026_density_csv/`, ...).
-   If they are elsewhere, set `FOLDER` in [sumup_io.py](sumup_io.py) or the environment variable `SUMUP_FOLDER`.
+2. Download the SUMup 2026 files from the Arctic Data Center, https://doi.org/10.18739/A2M61BR5M,
+   and put them in the [`data/`](data/) folder of this repository: the `.nc` files for the NetCDF
+   release, and/or the `_csv.zip` files for the CSV release (no need to unzip them).
+   Files already downloaded elsewhere are also found when they are in the folder that contains this
+   repository (e.g. both in `Downloads/`). Otherwise set `FOLDER` in [sumup_io.py](sumup_io.py), or the
+   environment variable `SUMUP_FOLDER`, to their folder. The scripts print which file they read.
 3. Run the scripts from this folder, one cell (`# %%`) at a time, in Spyder, VS Code or Jupyter.
    The maps read the coastlines in `ancil/`.
 

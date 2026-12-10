@@ -11,21 +11,72 @@ sites(df)                    -> one row per measurement group (core, profile, st
                                 and position: name, source, method, number of rows.
 distance_km(lat, lon, lat0, lon0) -> great-circle distance (vectorised).
 
-Where the files are: RELEASE and FOLDER below, or the environment variable SUMUP_FOLDER.
-By default the release files are expected in ../2026/ next to this folder, as unzipped from
-the release: SUMup_2026_<variable>_<region>.nc and SUMup_2026_<variable>_csv/.
+Where the files are: download the release from https://doi.org/10.18739/A2M61BR5M. The
+files (SUMup_2026_<variable>_<region>.nc, SUMup_2026_<variable>_csv.zip, zipped or unzipped)
+are searched by name, also one or two sub-folders deep, in:
+    the folder given to load(), the environment variable SUMUP_FOLDER, FOLDER below,
+    data/ in this repository (recommended), this repository, the folder containing it,
+    and the current working directory.
 
 @author: bav@geus.dk
 """
+import glob
 import os
+import zipfile
 
 import numpy as np
 import pandas as pd
 
 RELEASE = 2026
-FOLDER = os.environ.get(
-    "SUMUP_FOLDER",
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", str(RELEASE)))
+DOI = "https://doi.org/10.18739/A2M61BR5M"
+FOLDER = None  # set it to the folder of the release files if they are not found automatically
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _roots(folder=None):
+    roots = [folder, os.environ.get("SUMUP_FOLDER"), FOLDER, os.path.join(HERE, "data"),
+             HERE, os.path.dirname(HERE), os.getcwd()]
+    out = []
+    for r in roots:
+        if r and os.path.isdir(r) and os.path.abspath(r) not in out:
+            out.append(os.path.abspath(r))
+    return out
+
+
+def find_file(filename, folder=None):
+    """Path of a release file, searched in the places listed at the top; None if not found."""
+    for root in _roots(folder):
+        for sub in ("", "*", os.path.join("*", "*")):
+            hits = sorted(glob.glob(os.path.join(glob.escape(root), sub, filename)))
+            if hits:
+                return hits[0]
+    return None
+
+
+def _not_found(filename, folder):
+    return FileNotFoundError(
+        f"{filename} not found. Download the SUMup {RELEASE} release from {DOI} and put "
+        f"the files in {os.path.join(HERE, 'data')} (or set FOLDER in sumup_io.py, or the "
+        f"environment variable SUMUP_FOLDER). Searched in:\n  " + "\n  ".join(_roots(folder)))
+
+
+def _read_csv(var, filename, folder, **kw):
+    """Read a file of the CSV release, unzipped or inside SUMup_<RELEASE>_<var>_csv.zip."""
+    path = find_file(filename, folder)
+    if path:
+        print("reading", path)
+        return pd.read_csv(path, **kw)
+    zip_name = f"SUMup_{RELEASE}_{var}_csv.zip"
+    zip_path = find_file(zip_name, folder)
+    if zip_path is None:
+        raise _not_found(f"{filename} (or {zip_name})", folder)
+    with zipfile.ZipFile(zip_path) as z:
+        member = next((m for m in z.namelist() if os.path.basename(m).lower() == filename.lower()), None)
+        if member is None:
+            raise FileNotFoundError(f"{filename} not in {zip_path}")
+        print("reading", filename, "from", zip_path)
+        with z.open(member) as f:
+            return pd.read_csv(f, **kw)
 
 VARIABLES = {"density": "density", "smb": "SMB", "temperature": "temperature"}
 DATE_COLUMNS = ["timestamp", "start_date", "end_date"]
@@ -58,8 +109,8 @@ def _metadata_netcdf(file):
 def _metadata_csv(folder, var):
     def table(what, key):
         # keep_default_na=False: some names are literally "NA", which pandas would read as missing
-        t = pd.read_csv(os.path.join(folder, f"SUMup_{RELEASE}_{var}_{what}.tsv"),
-                        sep="\t", keep_default_na=False, na_values=[""]).set_index(key)
+        t = _read_csv(var, f"SUMup_{RELEASE}_{var}_{what}.tsv", folder,
+                      sep="\t", keep_default_na=False, na_values=[""]).set_index(key)
         return t[~t.index.duplicated()]
     return (table("names", "name_key"),
             table("methods", "method_key"),
@@ -72,7 +123,9 @@ def load(variable, region="greenland", fmt="netcdf", folder=None, translate=True
     variable : "density", "SMB" or "temperature"
     region   : "greenland" or "antarctica"
     fmt      : "netcdf" (DATA and METADATA groups of the .nc file) or "csv" (the CSV
-               release: data .csv plus _names, _methods and _references .tsv tables)
+               release: data .csv plus _names, _methods and _references .tsv tables,
+               unzipped or read directly from the .zip)
+    folder   : where the files are, if not in one of the places searched by default
     translate: add the text of the keys (name, method, reference_short, reference,
                bibtex_key) as categorical columns (they repeat a lot, so this stays light)
 
@@ -80,22 +133,23 @@ def load(variable, region="greenland", fmt="netcdf", folder=None, translate=True
     period start..end (a total, not a rate).
     """
     var = _variable(variable)
-    folder = folder or FOLDER
     if fmt == "netcdf":
         import xarray as xr
-        file = os.path.join(folder, f"SUMup_{RELEASE}_{var}_{region}.nc")
+        name = f"SUMup_{RELEASE}_{var}_{region}.nc"
+        file = find_file(name, folder)
+        if file is None:
+            raise _not_found(name, folder)
+        print("reading", file)
         with xr.open_dataset(file, group="DATA") as ds:
             df = ds.to_dataframe()
         meta = _metadata_netcdf(file) if translate else None
     elif fmt == "csv":
-        sub = os.path.join(folder, f"SUMup_{RELEASE}_{var}_csv")
         data_var = "smb" if var == "SMB" else var  # the SMB data files are ..._smb_<region>.csv
-        df = pd.read_csv(os.path.join(sub, f"SUMup_{RELEASE}_{data_var}_{region}.csv"),
-                         low_memory=False)
+        df = _read_csv(var, f"SUMup_{RELEASE}_{data_var}_{region}.csv", folder, low_memory=False)
         for c in DATE_COLUMNS:
             if c in df:
                 df[c] = pd.to_datetime(df[c], format="mixed")
-        meta = _metadata_csv(sub, var) if translate else None
+        meta = _metadata_csv(folder, var) if translate else None
     else:
         raise ValueError('fmt must be "netcdf" or "csv"')
 
