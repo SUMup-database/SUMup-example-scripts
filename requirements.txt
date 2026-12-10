@@ -1,0 +1,13 @@
+# Packages needed to run the SUMup example scripts:
+#   pip install -r requirements.txt
+#   or: conda install pandas xarray netcdf4 matplotlib geopandas tabulate jinja2
+# Lower bounds only: any recent version should work.
+
+pandas>=2.0          # all scripts
+numpy>=1.23          # all scripts
+matplotlib>=3.6      # plots
+xarray>=2023.1       # reading the NetCDF files (fmt = "netcdf", the default)
+netCDF4>=1.6         # NetCDF backend used by xarray for the DATA / METADATA groups
+geopandas>=0.12      # maps in polar stereographic projection (EPSG:3413 / 3031) with ancil/ coastlines
+tabulate>=0.9        # DataFrame.to_markdown(), used to list the sources
+jinja2>=3.0          # DataFrame.to_latex(), used by make_latex_table_w_bibtex_citation.py

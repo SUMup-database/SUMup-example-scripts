@@ -9,18 +9,49 @@
 <p align="center">
 <strong>
 <font size="5">
-Example scripts to read, process and plot the SUMup 2023 dataset
+Example scripts to read, process and plot the SUMup dataset (2026 release)
 </font>
 <br />
 </p>
 </h1>
 
-## Python scripts available:
-- [Density: reading NetCDF file with xarray/pandas](density-netcdf-pandas.py)
-- [Density: reading CSV file with pandas](density-csv-pandas.py)
-- [Density: Jupyter notebook to read NetCDF files](jupyter-notebook-density.ipynb)
-- [SMB: reading CSV file with pandas](smb-csv-pandas.py)
-- [SMB: reading NetCDF file with xarray/pandas](smb-netcdf-pandas.py)
-- [Temperature: reading CSV file with pandas](temperature-csv-pandas.py)
-- [Temperature: reading NetCDF file with xarray/pandas](temperature-netcdf-pandas.py)
+## Setup
+
+1. Install the packages: `pip install -r requirements.txt`
+   (or `conda install pandas xarray netcdf4 matplotlib geopandas tabulate jinja2`).
+2. Download the release and put its files in a folder `../2026/` next to this one
+   (`../2026/SUMup_2026_density_greenland.nc`, ..., and the unzipped `../2026/SUMup_2026_density_csv/`, ...).
+   If they are elsewhere, set `FOLDER` in [sumup_io.py](sumup_io.py) or the environment variable `SUMUP_FOLDER`.
+3. Run the scripts from this folder, one cell (`# %%`) at a time, in Spyder, VS Code or Jupyter.
+   The maps read the coastlines in `ancil/`.
+
+## Scripts
+
+| Script | What it shows |
+|---|---|
+| [sumup_io.py](sumup_io.py) | Helper used by all scripts: `load()` a data file (NetCDF or CSV) with the keys translated to names, methods and references; `sites()`, one row per core / profile / station; `within()` and `nearest()` to select by distance; `accumulation_rate()` |
+| [density.py](density.py) | Snow and firn density: maps, profiles selected by location and by source (GEUS snow pits and cores, Miège et al. 2013) |
+| [smb.py](smb.py) | Greenland SMB: maps, sources, PARCA cores and radar data, records near an ice-core site, selection by method |
+| [smb_antarctica.py](smb_antarctica.py) | Antarctic SMB: sources, maps in EPSG:3031, records near Dome C |
+| [temperature.py](temperature.py) | Subsurface temperature: maps, records near Camp Century, time-depth section, temperature at 20 m with trend |
+| [make_latex_table_w_bibtex_citation.py](make_latex_table_w_bibtex_citation.py) | LaTeX table of the sources (citation, period, number of observations, method) |
+| [smb_consecutive_measurements.py](smb_consecutive_measurements.py) | Series of consecutive SMB measurements (stakes, stations) |
+
+Every script reads the NetCDF files by default; set `fmt = "csv"` at its top to read the CSV release instead.
+
+```python
+from sumup_io import load, sites, within
+df = load("temperature", "greenland")           # one row per reading, with name, method, reference...
+dye2 = within(sites(df), 66.48, -46.29, 20)     # sites less than 20 km from DYE-2
+df_dye2 = df[df.name_key.isin(dye2.name_key)]
+```
+
+## Data
+
+Units: depths in m, density in kg m⁻³, temperature in °C, `smb` in m w.e. **over the period**
+`start`–`end` (a total, not a rate; `accumulation_rate()` converts it).
+
+Each measurement points to its source through `reference_key`. The source's citation, short label and
+BibTeX key(s) are in the `METADATA` group of the NetCDF files, or in the `_references.tsv` file of the CSV
+release. The BibTeX entries of all sources are in `SUMup_2026_references.bib`. Please cite the sources you use.
 

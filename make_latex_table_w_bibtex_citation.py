@@ -1,73 +1,41 @@
 # -*- coding: utf-8 -*-
-"""
-Create and print a LaTeX table summarizing Antarctic SMB observations.
+r"""
+SUMup sources as a LaTeX table with BibTeX citations.
 
-What this script does:
-- Loads SUMup SMB data and metadata from NetCDF
-- Joins human-readable metadata (method, name, bibtex_key)
-- Selects Antarctic observations (latitude < 0)
-- Groups by method and bibtex reference
-- Computes covered period and number of observations
-- Prints and saves a LaTeX longtable using \\citet{}
-"""
+Input : SUMup_2026_<variable>_<region>.nc (set variable and region below), loaded with
+        sumup_io.load().
+Does  : groups the measurements by method and bibtex_key and writes, for each group, the
+        citation (\citet{key1,key2}), the period covered (first--last year) and the number
+        of observations, as a LaTeX longtable printed and saved to
+        sumup_<variable>_<region>_table.tex. The keys resolve with SUMup_2026_references.bib.
 
-import xarray as xr
+@author: bav@geus.dk
+"""
 from pathlib import Path
+from sumup_io import load
 
-path_to_sumup = "../2025/"
-region = "greenland"
+variable, region = "SMB", "greenland"  # or "density" / "temperature", "antarctica"
+df = load(variable, region)
 
-ncfile = Path(path_to_sumup) / f"SUMup_2025_SMB_{region}.nc"
+if variable == "SMB":
+    first, last = "start_year", "end_year"
+else:
+    df["year"] = df.timestamp.dt.year
+    first = last = "year"
 
-df_sumup = xr.open_dataset(ncfile, group="DATA").to_dataframe()
-
-ds_meta = xr.open_dataset(ncfile, group="METADATA")
-
-for v in ["name", "reference", "reference_short", "method", "bibtex_key"]:
-    ds_meta[v] = ds_meta[v].str.decode("utf-8")
-
-df_sumup["method"] = ds_meta.method.sel(
-    method_key=df_sumup.method_key.values
-)
-df_sumup["name"] = ds_meta.name.sel(name_key=df_sumup.name_key.values)
-df_sumup["bibtex_key"] = ds_meta.bibtex_key.sel(
-    reference_key=df_sumup.reference_key.values
-)
-
-g = df_sumup.groupby(["method", "bibtex_key"])
-
-df_out = (
-    g.agg(
-        start_min=("start_year", "min"),
-        end_max=("end_year", "max"),
-        n_rows=("start_year", "size"),
-    )
-    .reset_index()
-)
+table = (df.groupby(["method", "bibtex_key"], observed=True)
+         .agg(first=(first, "min"), last=(last, "max"), n=(first, "size"))
+         .reset_index())
 
 latex_table = (
-    df_out.assign(
-        Period=lambda d: d.start_min.astype(int).astype(str)
-        + "--"
-        + d.end_max.astype(int).astype(str),
-        Reference=lambda d: r"\citet{" + d.bibtex_key.astype(str).str.replace(" ", ",") + "}",
+    table.assign(
+        Reference=r"\citet{" + table.bibtex_key.astype(str).str.replace(" ", ",") + "}",
+        Period=table["first"].astype(int).astype(str) + "--" + table["last"].astype(int).astype(str),
     )
-    [["Reference", "Period", "n_rows", "method"]]
-    .rename(
-        columns={
-            "method": "Method",
-            "n_rows": "Number of observations",
-        }
-    )
-    .to_latex(
-        index=False,
-        escape=False,
-        longtable=True,
-        column_format="p{5cm}|p{3cm}|r|p{4cm}",
-    )
+    [["Reference", "Period", "n", "method"]]
+    .rename(columns={"method": "Method", "n": "Number of observations"})
+    .to_latex(index=False, escape=False, longtable=True,
+              column_format="p{5cm}|p{3cm}|r|p{4cm}")
 )
-
 print(latex_table)
-
-out_file = Path(f"sumup_smb_{region}_table.tex")
-out_file.write_text(latex_table, encoding="utf-8")
+Path(f"sumup_{variable.lower()}_{region}_table.tex").write_text(latex_table, encoding="utf-8")
